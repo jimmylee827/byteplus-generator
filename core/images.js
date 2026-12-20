@@ -14,12 +14,13 @@ const {
 } = require('./models');
 
 // Not every Seedream model accepts the same request body, and ModelArk rejects
-// the whole call on an unsupported key rather than ignoring it. Seedream 5.0 Pro
-// drops both `sequential_image_generation` and `stream` (5.0 Lite and 4.x keep
-// them), so those are only sent to models known to take them. Matching on the ID
-// rather than an exact string keeps pass-through model IDs working.
+// the whole call on an unsupported key rather than ignoring it. Seedream 5.5,
+// 5.0 Pro and 5.0 Flash drop both `sequential_image_generation` and `stream`
+// (5.0 Lite and 4.x keep them), so those are only sent to models known to take
+// them. Matching on the ID rather than an exact string keeps pass-through model
+// IDs working.
 function modelSupportsSequentialAndStream(modelId) {
-    return !/seedream-5-0-pro/i.test(modelId || '');
+    return !/seedream-(5-5|5-0-(pro|flash))/i.test(modelId || '');
 }
 
 function bufferToDataUri(buffer, mimetype, fallback = 'image/png') {
@@ -143,7 +144,7 @@ function prepareImageRequest(ctx, input) {
         }
         if (!modelAcceptsSeed(priceModel)) {
             throw new StudioError('VALIDATION',
-                `${modelName} does not accept a seed: no current Seedream image model (5.0, 4.5, 4.0) has a seed ` +
+                `${modelName} does not accept a seed: no current Seedream image model (5.5, 5.0, 4.5, 4.0) has a seed ` +
                 'parameter in the BytePlus API reference. Only the 3.0 generation did.');
         }
     }
@@ -153,7 +154,7 @@ function prepareImageRequest(ctx, input) {
         group = Number(input.group);
         if (!Number.isInteger(group) || group < 1) throw new StudioError('VALIDATION', 'Group size must be a whole number of at least 1.');
         if (!modelSupportsGroup(priceModel) || !modelSupportsSequentialAndStream(modelId)) {
-            throw new StudioError('VALIDATION', `${modelName} does not support group generation (Seedream 5.0 Pro and Flash don't; 4.5, 4.0 and 5.0 Lite do).`);
+            throw new StudioError('VALIDATION', `${modelName} does not support group generation (Seedream 5.5, 5.0 Pro and Flash don't; 4.5, 4.0 and 5.0 Lite do).`);
         }
         if (images.length + group > MAX_IMAGES_PER_REQUEST) {
             throw new StudioError('VALIDATION',
@@ -179,8 +180,8 @@ function prepareImageRequest(ctx, input) {
         if (group) body.sequential_image_generation_options = { max_images: group };
         body.stream = false;
     }
-    // Seedream 5.0 Pro lets the caller pick png/jpeg; default behaviour for the
-    // 4.5 endpoint is jpeg only, so we only override when explicitly requested
+    // Seedream 5.5 and 5.0 Pro let the caller pick png/jpeg; default behaviour for
+    // the 4.5 endpoint is jpeg only, so we only override when explicitly requested
     // (or when the catalogue pins a format for the model).
     const outputFormat = resolveOutputFormat(model, input.outputFormat);
     if (outputFormat) body.output_format = outputFormat;
@@ -308,7 +309,7 @@ async function generateImage(ctx, input, { dryRun = false } = {}) {
                 if (cost) {
                     // Each image carries its own output price; the request's input charge
                     // is booked on the first image.
-                    const own = imageCost(req.priceModel, { outputs: 1, inputs: n === 0 ? images.length : 1, sizes: [record.size] });
+                    const own = imageCost(req.priceModel, { outputs: 1, inputs: n === 0 ? images.length : 0, sizes: [record.size] });
                     record.cost = { usd: own.usd, model: own.model, priceRead: own.priceRead };
                 }
                 await ctx.stores.gallery.add(record);

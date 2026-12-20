@@ -23,8 +23,8 @@ describe('size matrix', () => {
     });
 
     it('core matches legacy for every model × resolution × ratio', { skip: !core }, () => {
-        assert.deepEqual(core.models.SEEDREAM_MODELS, legacy.SEEDREAM_MODELS);
         for (const [model, cfg] of Object.entries(legacy.SEEDREAM_MODELS)) {
+            assert.deepEqual(core.models.SEEDREAM_MODELS[model], cfg, `legacy model ${model} changed`);
             for (const res of [...cfg.resolutions, '8K']) {
                 for (const ratio of RATIOS) {
                     assert.equal(

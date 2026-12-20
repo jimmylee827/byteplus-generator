@@ -1,7 +1,7 @@
 # BytePlus Studio
 
 A self-hosted studio for generating images and editing videos with **BytePlus ModelArk**.
-It covers Seedream image generation (the 4.5 endpoint **and** Seedream 5.0 Pro) and
+It covers Seedream image generation (the 4.5 endpoint, **Seedream 5.5**, and Seedream 5.0 Pro) and
 Seedance 2.5 video. It comes with rotating API keys, multi-image inputs, a persistent
 local gallery, and a versioned prompt library with `{{variable:default}}` templates.
 
@@ -57,9 +57,9 @@ data folders, wherever you run it from.
   successful uses, on `402 / 403 / 429`, and with a hard disable on `401`. The rotation
   state is shared by the server, the CLI and the MCP server (see
   [Shared state](#shared-state)).
-- **Per-model image generation.** Seedream 4.5 (your endpoint) or **Seedream 5.0 Pro**,
-  with the correct resolutions and pixel sizes for each. Other ModelArk model IDs pass
-  through unchanged.
+- **Per-model image generation.** Seedream 4.5 (your endpoint), **Seedream 5.5**, or
+  **Seedream 5.0 Pro**, with the correct resolutions and pixel sizes for each. Other
+  ModelArk model IDs pass through unchanged.
 - **Video with Seedance 2.5.** Three modes:
   - edit a reference clip
   - animate a reference image
@@ -176,7 +176,7 @@ images in two days, driving the CLI from its own scripts.
 - **Where the prices come from.** They are in `IMAGE_PRICES` in
   [`core/models.js`](core/models.js), copied from the
   [official ModelArk price table](https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing)
-  on 2026-10-28. A model with no known price reports `cost: null` and a `costNote`;
+  on 2026-12-20. A model with no known price reports `cost: null` and a `costNote`;
   nothing is guessed.
 - **The endpoint's price.** `ENDPOINT_ID` is priced as the model it serves, which is
   `ENDPOINT_BASE_MODEL` (default `seedream-4-5-251128`).
@@ -184,8 +184,9 @@ images in two days, driving the CLI from its own scripts.
   gallery. Images made before costs were recorded are priced from their model, size and
   number of references, and reported separately as `estimatedUsd`.
 
-| Model | Price per image (read 2026-10-28) |
+| Model | Price per image (read 2026-12-20) |
 |---|---|
+| Seedream 5.5 | $0.020 up to 2.60 MP (1K / 1.5K), $0.035 up to 4.62 MP (2K), $0.079 above (up to 8.29 MP / 4K UHD); $0.008 per reference |
 | Seedream 5.0 Pro | $0.045 up to 2.61 MP, $0.09 above (2K at 3:4 is 4.2 MP, so $0.09; 1.5K is $0.045); $0.003 per reference after the first |
 | Seedream 4.5 / 4.0 | $0.04 / $0.03; references free |
 | Seedream 5.0 Lite / Flash | $0.035 / $0.018 |
@@ -482,8 +483,8 @@ the hostname: set `TUNNEL_NAME` and `TUNNEL_HOSTNAME`. Setup is in
 > (`VIDEO_UPLOAD_LIMIT_MB`).
 
 > **Activate the models** in the [Ark Console](https://ai.byteplus.com/ark).
-> `dola-seedream-5-0-pro-260628` and `dreamina-seedance-2-5-260628` must be activated on
-> your account; the Seedream 4.5 endpoint (`ENDPOINT_ID`) is unaffected.
+> `dola-seedream-5-5-261028`, `dola-seedream-5-0-pro-260628` and `dreamina-seedance-2-5-260628`
+> must be activated on your account; the Seedream 4.5 endpoint (`ENDPOINT_ID`) is unaffected.
 
 The base URL is the BytePlus AP-Southeast region (`ARK_BASE` in [`core/ark.js`](core/ark.js)).
 

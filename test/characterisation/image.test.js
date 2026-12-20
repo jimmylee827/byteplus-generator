@@ -40,6 +40,38 @@ describe('image request bodies', () => {
         expectUpstream('image-5-0-pro', lastArk());
     });
 
+    it('Seedream 5.5 drops sequential/stream, defaults output_format to png and resolves sizes', async t => {
+        if (srv.target === 'legacy') return t.skip('Legacy did not include Seedream 5.5');
+        const r = await generate({
+            prompt: 'five-five', model: 'dola-seedream-5-5-261028', resolution: '2K', ratio: '3:4', watermark: 'false'
+        });
+        assert.equal(r.status, 200);
+        const body = JSON.parse(lastArk().raw);
+        assert.deepEqual(body, {
+            model: 'dola-seedream-5-5-261028',
+            prompt: 'five-five',
+            response_format: 'url',
+            size: '1776x2368',
+            watermark: false,
+            output_format: 'png'
+        });
+        const jpeg = await generate({
+            prompt: 'five-five jpeg', model: 'dola-seedream-5-5-261028', output_format: 'jpeg'
+        });
+        assert.equal(jpeg.status, 200);
+        assert.equal(JSON.parse(lastArk().raw).output_format, 'jpeg');
+        assert.equal(JSON.parse(lastArk().raw).size, '2K');
+    });
+
+    it('Seedream 5.0 Flash pass-through drops sequential/stream', async t => {
+        if (srv.target === 'legacy') return t.skip('Legacy only excluded 5.0 Pro');
+        const r = await generate({ prompt: 'flash', model: 'dola-seedream-5-0-flash-260915', size: '2K' });
+        assert.equal(r.status, 200);
+        const body = JSON.parse(lastArk().raw);
+        assert.equal(body.sequential_image_generation, undefined);
+        assert.equal(body.stream, undefined);
+    });
+
     it('output_format "auto" is not sent; pass-through model ids keep sequential/stream', async () => {
         const r = await generate({ prompt: 'pass', model: 'seedream-4-0-250828', size: '2K', output_format: 'auto' });
         assert.equal(r.status, 200);

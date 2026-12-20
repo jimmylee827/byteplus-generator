@@ -6,6 +6,24 @@
 // ModelArk model ID forwarded verbatim. Resolutions and exact pixel dimensions
 // differ between models (e.g. 5.0 Pro tops out at 2K, 4.5 reaches 4K), so the
 // matrix is keyed per model.
+const DOLA_5X_MATRIX = {
+    '1K': {
+        '1:1': '1024x1024', '4:3': '1152x864', '3:4': '864x1152',
+        '16:9': '1424x800', '9:16': '800x1424', '3:2': '1248x832',
+        '2:3': '832x1248', '21:9': '1568x672'
+    },
+    '1.5K': {
+        '1:1': '1536x1536', '4:3': '1792x1344', '3:4': '1344x1792',
+        '16:9': '2048x1152', '9:16': '1152x2048', '3:2': '1872x1248',
+        '2:3': '1248x1872', '21:9': '2352x1008'
+    },
+    '2K': {
+        '1:1': '2048x2048', '4:3': '2368x1776', '3:4': '1776x2368',
+        '16:9': '2816x1584', '9:16': '1584x2816', '3:2': '2496x1664',
+        '2:3': '1664x2496', '21:9': '3136x1344'
+    }
+};
+
 const SEEDREAM_MODELS = {
     endpoint: {
         label: 'Seedream 4.5 (endpoint)',
@@ -26,29 +44,21 @@ const SEEDREAM_MODELS = {
             }
         }
     },
+    'dola-seedream-5-5-261028': {
+        label: 'Seedream 5.5',
+        resolutions: ['1K', '1.5K', '2K'],
+        defaultResolution: '2K',
+        // 5.5 defaults to png (supports native RGBA transparency) and also accepts jpeg.
+        outputFormat: 'png',
+        matrix: DOLA_5X_MATRIX
+    },
     'dola-seedream-5-0-pro-260628': {
         label: 'Seedream 5.0 Pro',
         resolutions: ['1K', '1.5K', '2K'],
         defaultResolution: '2K',
         // 5.0 Pro supports png & jpeg; pin jpeg so gallery files stay consistent.
         outputFormat: 'jpeg',
-        matrix: {
-            '1K': {
-                '1:1': '1024x1024', '4:3': '1152x864', '3:4': '864x1152',
-                '16:9': '1424x800', '9:16': '800x1424', '3:2': '1248x832',
-                '2:3': '832x1248', '21:9': '1568x672'
-            },
-            '1.5K': {
-                '1:1': '1536x1536', '4:3': '1792x1344', '3:4': '1344x1792',
-                '16:9': '2048x1152', '9:16': '1152x2048', '3:2': '1872x1248',
-                '2:3': '1248x1872', '21:9': '2352x1008'
-            },
-            '2K': {
-                '1:1': '2048x2048', '4:3': '2368x1776', '3:4': '1776x2368',
-                '16:9': '2816x1584', '9:16': '1584x2816', '3:2': '2496x1664',
-                '2:3': '1664x2496', '21:9': '3136x1344'
-            }
-        }
+        matrix: DOLA_5X_MATRIX
     }
 };
 
@@ -75,14 +85,27 @@ const MAX_REFERENCE_IMAGE_BYTES = 10 * 1024 * 1024;
 // --- PRICES ---
 // USD per image, from the official ModelArk price table:
 //   https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing
-//   read 2026-10-28 (the page itself carries no date).
+//   read 2026-12-20 (the page itself carries no date).
 // Only successfully generated images are billed. A model missing here has no known
 // price: its cost is reported as null rather than guessed.
-//   output          price per generated image
-//   outputAbove     { pixels, usd }: images with more pixels than this cost `usd`
+//   output          base price per generated image
+//   outputAbove     { pixels, usd } or ascending list: images with more pixels than
+//                   a threshold cost that tier's `usd`
+//   input           price of each reference image (per request)
 //   inputFromSecond price of each reference image after the first (per request)
-const PRICE_SOURCE = { url: 'https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing', read: '2026-10-28' };
+const PRICE_SOURCE = { url: 'https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing', read: '2026-12-20' };
 const IMAGE_PRICES = {
+    // 3 output pixel tiers: <= 1536²×1.05² (2,601,123 px) $0.020; <= 2048²×1.05²
+    // (4,624,220 px) $0.035; up to 2880² (8,294,400 px / 3840x2160) $0.079;
+    // input reference images $0.008 each.
+    'dola-seedream-5-5-261028': {
+        output: 0.02,
+        outputAbove: [
+            { pixels: 2601123, usd: 0.035 },
+            { pixels: 4624220, usd: 0.079 }
+        ],
+        input: 0.008
+    },
     // "$0.045 (up to 2.61 million pixels) or $0.09 (more than 2.61 million pixels)";
     // input "First image: Free; from the second image: $0.003". So 1.5K is the cheap
     // tier at most ratios, and 2K is the expensive one.
@@ -95,18 +118,18 @@ const IMAGE_PRICES = {
 };
 
 // --- WHAT EACH MODEL ACCEPTS ---
-// From the image generation API reference (last updated 2026-10-17):
-// - No current Seedream model (5.0 pro/flash/lite, 4.5, 4.0) has a `seed` parameter.
+// From the image generation API reference:
+// - No current Seedream model (5.5, 5.0 pro/flash/lite, 4.5, 4.0) has a `seed` parameter.
 //   The 3.0 generation (seedream-3-0-t2i, seededit-3-0-i2i) did; only those get one.
 // - Group ("sequential") generation — sequential_image_generation: "auto" with
 //   sequential_image_generation_options.max_images — is for 5.0 lite, 4.5 and 4.0,
-//   not 5.0 pro or flash. Reference images + generated images must not exceed 15.
+//   not 5.5, 5.0 pro or flash. Reference images + generated images must not exceed 15.
 const MAX_IMAGES_PER_REQUEST = 15;
 function modelAcceptsSeed(modelId) {
     return /seedream-3-0|seededit-3-0/i.test(modelId || '');
 }
 function modelSupportsGroup(modelId) {
-    return !/seedream-5-0-(pro|flash)/i.test(modelId || '') && !/seededit/i.test(modelId || '');
+    return !/seedream-(5-5|5-0-(pro|flash))/i.test(modelId || '') && !/seededit/i.test(modelId || '');
 }
 
 // Nominal pixel counts for a bare resolution (when the model picks the ratio).
@@ -118,6 +141,18 @@ function pixelsOf(size) {
 }
 
 const round = (n) => Math.round(n * 100000) / 100000;
+
+function outputPriceForPixels(p, px) {
+    if (!p.outputAbove) return p.output;
+    const tiers = Array.isArray(p.outputAbove) ? p.outputAbove : [p.outputAbove];
+    // Unknown pixel count on a tiered model: assume the highest tier (never under-report).
+    if (px === null) return tiers[tiers.length - 1].usd;
+    let usd = p.output;
+    for (const tier of tiers) {
+        if (px > tier.pixels) usd = tier.usd;
+    }
+    return usd;
+}
 
 /**
  * What one request costs, or null when the model has no known price.
@@ -131,11 +166,11 @@ function imageCost(priceModel, { outputs, inputs, sizes }) {
     let outputUsd = 0;
     for (let i = 0; i < outputs; i++) {
         const px = pixelsOf(sizes[i] !== undefined ? sizes[i] : sizes[0]);
-        // Unknown pixel count on a tiered model: assume the higher tier (never under-report).
-        const above = p.outputAbove && (px === null || px > p.outputAbove.pixels);
-        outputUsd += above ? p.outputAbove.usd : p.output;
+        outputUsd += outputPriceForPixels(p, px);
     }
-    const inputUsd = p.inputFromSecond ? Math.max(0, inputs - 1) * p.inputFromSecond : 0;
+    const inputUsd = p.input
+        ? Math.max(0, inputs) * p.input
+        : (p.inputFromSecond ? Math.max(0, inputs - 1) * p.inputFromSecond : 0);
     return {
         usd: round(outputUsd + inputUsd),
         outputUsd: round(outputUsd),

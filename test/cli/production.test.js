@@ -26,6 +26,7 @@ const ark = () => fs.readFileSync(path.join(mockDir, 'log.jsonl'), 'utf-8').spli
 const lastBody = () => JSON.parse(ark().at(-1).raw);
 const inp = (n) => path.join(inputs, n);
 const PRO = 'dola-seedream-5-0-pro-260628';
+const V55 = 'dola-seedream-5-5-261028';
 const manifest = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'gallery', 'manifest.json'), 'utf-8'));
 
 before(() => {
@@ -44,6 +45,11 @@ describe('cost', () => {
         assert.equal(imageCost(PRO, { outputs: 1, inputs: 1, sizes: ['1776x2368'] }).usd, 0.09);    // 2K 3:4, 4.2 MP
         assert.equal(imageCost(PRO, { outputs: 1, inputs: 4, sizes: ['1776x2368'] }).usd, 0.099);   // + 3 × 0.003
         assert.equal(imageCost(PRO, { outputs: 1, inputs: 0, sizes: ['2K'] }).usd, 0.09);           // nominal 2048²
+        assert.equal(imageCost(V55, { outputs: 1, inputs: 0, sizes: ['1344x1792'] }).usd, 0.02);   // 1.5K 3:4, 2.41 MP
+        assert.equal(imageCost(V55, { outputs: 1, inputs: 0, sizes: ['1776x2368'] }).usd, 0.035);  // 2K 3:4, 4.21 MP
+        assert.equal(imageCost(V55, { outputs: 1, inputs: 0, sizes: ['3840x2160'] }).usd, 0.079);  // 4K UHD 16:9, 8.29 MP
+        assert.equal(imageCost(V55, { outputs: 1, inputs: 0, sizes: ['auto'] }).usd, 0.079);       // unknown → highest tier
+        assert.equal(imageCost(V55, { outputs: 1, inputs: 2, sizes: ['1776x2368'] }).usd, 0.051);  // 0.035 + 2 × 0.008
         assert.equal(imageCost('seedream-4-5-251128', { outputs: 3, inputs: 5, sizes: ['4K'] }).usd, 0.12);
         assert.equal(imageCost('some-unpriced-model', { outputs: 1, inputs: 0, sizes: [] }), null);
     });
@@ -51,18 +57,24 @@ describe('cost', () => {
     it('every generate result and record carries its cost; unknown models report null and say so', async () => {
         const r = await json('image', 'generate', '-p', 'x', '--model', PRO, '--resolution', '2K', '--ratio', '3:4', '--image', inp('garment.png'), '--image', inp('face.png'));
         assert.equal(r.json.cost.usd, 0.093);
-        assert.deepEqual(r.json.item.cost, { usd: 0.093, model: PRO, priceRead: '2026-10-28' });
+        assert.deepEqual(r.json.item.cost, { usd: 0.093, model: PRO, priceRead: '2026-12-20' });
         const unknown = await json('image', 'generate', '-p', 'x', '--model', 'seedream-9-9-unknown');
         assert.equal(unknown.json.cost, null);
         assert.match(unknown.json.costNote, /No price is known for seedream-9-9-unknown/);
         assert.equal(unknown.json.item.cost, undefined);
         const dry = await json('image', 'generate', '-p', 'x', '--model', PRO, '--resolution', '1.5K', '--ratio', '3:4', '--dry-run');
         assert.equal(dry.json.estimatedCost.usd, 0.045);
+        const dry55 = await json('image', 'generate', '-p', 'x', '--model', V55, '--resolution', '2K', '--ratio', '3:4', '--image', inp('garment.png'), '--dry-run');
+        assert.equal(dry55.json.estimatedCost.usd, 0.043);
     });
 
     it('models lists prices, capabilities and the price source', async () => {
         const m = (await json('models')).json.image;
         assert.equal(m.prices.source, 'https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing');
+        const v55 = m.models.find(x => x.id === V55);
+        assert.equal(v55.label, 'Seedream 5.5');
+        assert.equal(v55.outputFormat, 'png');
+        assert.deepEqual(v55.accepts, { seed: false, group: false });
         const pro = m.models.find(x => x.id === PRO);
         assert.deepEqual(pro.accepts, { seed: false, group: false });
         assert.equal(m.models.find(x => x.id === 'endpoint').accepts.group, true);
@@ -72,7 +84,7 @@ describe('cost', () => {
 describe('seed and group', () => {
     it('--seed is refused, without a call, for models that have no seed', async () => {
         const before = ark().length;
-        for (const model of [PRO, 'endpoint', 'seedream-4-0-250828']) {
+        for (const model of [V55, PRO, 'endpoint', 'seedream-4-0-250828']) {
             const r = await json('image', 'generate', '-p', 'x', '--model', model, '--seed', '7');
             assert.deepEqual([r.code, r.json.code], [2, 'VALIDATION']);
             assert.match(r.json.error, /does not accept a seed/);
@@ -87,9 +99,11 @@ describe('seed and group', () => {
         assert.equal(r.json.item.seed, 42);
     });
 
-    it('--group is refused for 5.0 Pro and when references + images pass 15', async () => {
-        const pro = await json('image', 'generate', '-p', 'x', '--model', PRO, '--group', '4');
-        assert.deepEqual([pro.code, pro.json.code], [2, 'VALIDATION']);
+    it('--group is refused for 5.5 and 5.0 Pro and when references + images pass 15', async () => {
+        for (const model of [V55, PRO]) {
+            const r = await json('image', 'generate', '-p', 'x', '--model', model, '--group', '4');
+            assert.deepEqual([r.code, r.json.code], [2, 'VALIDATION']);
+        }
         const many = await json('image', 'generate', '-p', 'x', '--group', '13', '--image', inp('garment.png'), '--image', inp('face.png'), '--image', inp('body.png'));
         assert.match(many.json.error, /can't exceed 15 \(3 \+ 13\)/);
     });
